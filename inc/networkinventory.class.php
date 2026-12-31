@@ -1,7 +1,7 @@
 <?php
 /**
- * SNMP runner for custom network assets. Native NetworkEquipment and Printer
- * targets are passed to the unmodified parent implementation.
+ * Network Inventory runner for custom network/printer asset definitions.
+ * Standard NetworkEquipment and Printer targets use the native parent runner.
  */
 
 if (!defined('GLPI_ROOT')) {
@@ -17,15 +17,16 @@ class PluginFusinvcustomassetsNetworkinventory extends PluginGlpiinventoryNetwor
     public function run($jobstate): array
     {
         $itemtype = (string) ($jobstate->fields['itemtype'] ?? '');
-        $custom_types = PluginFusinvcustomassetsStaticmisc::getNetworkAssetTypes();
+        $custom_types = PluginFusinvcustomassetsStaticmisc::getSnmpAssetTypes();
 
-        if (!in_array($itemtype, $custom_types, true)) {
+        if (!array_key_exists($itemtype, $custom_types)) {
             return parent::run($jobstate);
         }
 
         $state_id = (int) ($jobstate->fields['id'] ?? 0);
         $item_id = (int) ($jobstate->fields['items_id'] ?? 0);
         $taskjob_id = (int) ($jobstate->fields['plugin_glpiinventory_taskjobs_id'] ?? 0);
+        $agent_id = (int) ($jobstate->fields['agents_id'] ?? 0);
 
         $taskjob = new PluginGlpiinventoryTaskjob();
         if (!$taskjob->getFromDB($taskjob_id)) {
@@ -33,31 +34,32 @@ class PluginFusinvcustomassetsNetworkinventory extends PluginGlpiinventoryNetwor
         }
 
         $agent = new Agent();
-        if (!$agent->getFromDB((int) ($jobstate->fields['agents_id'] ?? 0))) {
+        if (!$agent->getFromDB($agent_id)) {
             return $this->finishWithError($jobstate, 'Envanter aracısı bulunamadı.');
         }
 
-        // Reuse GLPI Inventory's native IP resolver. It reads IPs attached to
-        // Network Ports, including ports linked to custom assets.
+        $asset = new $itemtype();
+        if (!$asset->getFromDB($item_id)) {
+            return $this->finishWithError($jobstate, 'Seçilen özel varlık kaydı bulunamadı.');
+        }
+
+        // The native Inventory capacity stores SNMP credentials on the
+        // custom network/printer asset itself, just as on native devices.
+        $credential_id = (int) ($asset->fields['snmpcredentials_id'] ?? 0);
+        $credential = new SNMPCredential();
+        if ($credential_id <= 0 || !$credential->getFromDB($credential_id)) {
+            return $this->finishWithError(
+                $jobstate,
+                'Bu özel varlığa SNMP kimlik bilgisi atanmamış. Varlık kaydındaki SNMP kimlik bilgisi alanını doldurun.'
+            );
+        }
+
         $tasks_id = (int) ($taskjob->fields['plugin_glpiinventory_tasks_id'] ?? 0);
         $ip = $this->getDeviceIPOfTaskID($itemtype, $item_id, $tasks_id);
         if (!is_string($ip) || trim($ip) === '') {
             return $this->finishWithError(
                 $jobstate,
-                'Bu özel varlıkta IP adresi bulunamadı. Ağ bağlantı noktası kapasitesini ve port IP adresini kontrol edin.'
-            );
-        }
-
-        $settings = Config::getConfigurationValues(
-            'plugin:fusinvcustomassets',
-            ['snmpcredentials_id']
-        );
-        $credential_id = (int) ($settings['snmpcredentials_id'] ?? 0);
-        $credential = new SNMPCredential();
-        if ($credential_id <= 0 || !$credential->getFromDB($credential_id)) {
-            return $this->finishWithError(
-                $jobstate,
-                'Özel ağ varlıkları için varsayılan SNMP kimlik bilgisi seçilmemiş. Eklenti ayarlarından bir kimlik bilgisi seçin.'
+                'Bu özel varlıkta IP adresi bulunamadı. Ağ bağlantı noktası ve IP adresi tanımını kontrol edin.'
             );
         }
 
@@ -76,8 +78,11 @@ class PluginFusinvcustomassetsNetworkinventory extends PluginGlpiinventoryNetwor
             'TIMEOUT'       => $timeout,
             'PID'           => $state_id,
         ];
+
+        $main_asset = $custom_types[$itemtype];
+        $printer_main_asset = 'Glpi\\Inventory\\MainAsset\\GenericPrinterAsset';
         $device_attrs = [
-            'TYPE'        => 'NETWORKING',
+            'TYPE'        => $main_asset === $printer_main_asset ? 'PRINTER' : 'NETWORKING',
             'ID'          => $item_id,
             'IP'          => $ip,
             'AUTHSNMP_ID' => $credential_id,
@@ -127,6 +132,7 @@ class PluginFusinvcustomassetsNetworkinventory extends PluginGlpiinventoryNetwor
             1,
             $message
         );
+
         return [];
     }
 }

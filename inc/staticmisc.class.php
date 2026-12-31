@@ -1,7 +1,7 @@
 <?php
 /**
- * Adds custom GLPI asset definitions configured as Network device inventory
- * targets to the native GLPI Inventory Network inventory (SNMP) task.
+ * Adds SNMP-capable custom asset definitions to the Network Inventory target
+ * dropdown. No separate settings page is created.
  */
 
 if (!defined('GLPI_ROOT')) {
@@ -11,11 +11,9 @@ if (!defined('GLPI_ROOT')) {
 class PluginFusinvcustomassetsStaticmisc
 {
     /**
-     * GLPI Inventory discovers active plugins whose directory starts with fusinv.
-     * This module intentionally uses the same method name as the native SNMP
-     * task so its target types can be appended to the native list.
-     *
-     * @return array<int, array<string, string>>
+     * Register a second Network Inventory method implementation.
+     * GLPI Inventory resolves the runner by method name. The custom runner
+     * delegates all standard itemtypes to the original implementation.
      */
     public static function task_methods(): array
     {
@@ -28,20 +26,24 @@ class PluginFusinvcustomassetsStaticmisc
     }
 
     /**
-     * Get active custom asset itemtypes using the GenericNetworkAsset inventory
-     * main asset. Generic/Computer custom assets are deliberately excluded.
+     * Return custom asset itemtype => inventory main asset class.
+     * Only GenericNetworkAsset and GenericPrinterAsset are valid SNMP targets.
+     * Generic/Computer assets are intentionally excluded: they use GLPI Agent
+     * computer inventory, not Network Inventory (SNMP).
      *
-     * @return string[]
+     * @return array<string, string>
      */
-    public static function getNetworkAssetTypes(): array
+    public static function getSnmpAssetTypes(): array
     {
         $manager_class = 'Glpi\\Asset\\AssetDefinitionManager';
         $capacity_class = 'Glpi\\Asset\\Capacity\\IsInventoriableCapacity';
-        $main_asset_class = 'Glpi\\Inventory\\MainAsset\\GenericNetworkAsset';
+        $network_main_asset = 'Glpi\\Inventory\\MainAsset\\GenericNetworkAsset';
+        $printer_main_asset = 'Glpi\\Inventory\\MainAsset\\GenericPrinterAsset';
 
         if (!class_exists($manager_class)
             || !class_exists($capacity_class)
-            || !class_exists($main_asset_class)
+            || !class_exists($network_main_asset)
+            || !class_exists($printer_main_asset)
         ) {
             return [];
         }
@@ -49,9 +51,10 @@ class PluginFusinvcustomassetsStaticmisc
         $manager = $manager_class::getInstance();
         $definitions = $manager->getDefinitions(true);
         $itemtypes = [];
+        $capacity = new $capacity_class();
 
         foreach ($definitions as $definition) {
-            if (!$definition->hasCapacityEnabled(new $capacity_class())) {
+            if (!$definition->hasCapacityEnabled($capacity)) {
                 continue;
             }
 
@@ -60,30 +63,31 @@ class PluginFusinvcustomassetsStaticmisc
                 continue;
             }
 
-            if ($configuration->getValue('inventory_mainasset') !== $main_asset_class) {
+            $main_asset = $configuration->getValue('inventory_mainasset');
+            if (!in_array($main_asset, [$network_main_asset, $printer_main_asset], true)) {
                 continue;
             }
 
             $itemtype = $definition->getAssetClassName();
             if (is_string($itemtype) && class_exists($itemtype)) {
-                $itemtypes[] = $itemtype;
+                $itemtypes[$itemtype] = $main_asset;
             }
         }
 
-        return array_values(array_unique($itemtypes));
+        return $itemtypes;
     }
 
     /**
-     * Extend the built-in SNMP target type dropdown.
+     * Definition types for Network Inventory (SNMP).
+     * GLPI Inventory's own method adds IP ranges, network equipment and printers.
+     * This method only appends the custom asset types.
      *
      * @param array<string, string> $itemtypes
      * @return array<string, string>
      */
     public static function task_definitiontype_networkinventory($itemtypes): array
     {
-        $itemtypes = PluginGlpiinventoryStaticmisc::task_definitiontype_networkinventory($itemtypes);
-
-        foreach (self::getNetworkAssetTypes() as $itemtype) {
+        foreach (self::getSnmpAssetTypes() as $itemtype => $main_asset) {
             $itemtypes[$itemtype] = $itemtype::getTypeName(Session::getPluralNumber());
         }
 
@@ -91,18 +95,22 @@ class PluginFusinvcustomassetsStaticmisc
     }
 
     /**
-     * Return the selection widget for a selected custom asset type.
-     * The task UI calls this dynamically based on the selected itemtype.
+     * GLPI Inventory dynamically calls a method named:
+     * task_definitionselection_<itemtype>_networkinventory().
+     * Use __callStatic to provide the same dropdown for each custom asset class.
      */
     public static function __callStatic(string $name, array $arguments)
     {
-        if (!preg_match('/^task_definitionselection_(.+)_networkinventory$/', $name, $matches)) {
-            return null;
+        $prefix = 'task_definitionselection_';
+        $suffix = '_networkinventory';
+
+        if (!str_starts_with($name, $prefix) || !str_ends_with($name, $suffix)) {
+            return '';
         }
 
-        $itemtype = $matches[1];
-        if (!in_array($itemtype, self::getNetworkAssetTypes(), true)) {
-            return null;
+        $itemtype = substr($name, strlen($prefix), -strlen($suffix));
+        if (!array_key_exists($itemtype, self::getSnmpAssetTypes())) {
+            return '';
         }
 
         return Dropdown::show($itemtype, [
@@ -113,7 +121,7 @@ class PluginFusinvcustomassetsStaticmisc
     }
 
     /**
-     * Tell the task UI that custom network assets are direct device targets.
+     * Network Inventory treats custom network/printer assets like devices.
      */
     public static function task_selection_type_networkinventory($itemtype): string
     {
@@ -122,7 +130,7 @@ class PluginFusinvcustomassetsStaticmisc
         }
 
         if (in_array($itemtype, [NetworkEquipment::class, Printer::class], true)
-            || in_array($itemtype, self::getNetworkAssetTypes(), true)
+            || array_key_exists($itemtype, self::getSnmpAssetTypes())
         ) {
             return 'devices';
         }
@@ -131,16 +139,17 @@ class PluginFusinvcustomassetsStaticmisc
     }
 
     /**
-     * Include supported custom asset types in the method's available actions.
+     * Add the custom SNMP-capable classes to the supported itemtype list.
      *
      * @return array<int, string>
      */
     public static function task_action_networkinventory(): array
     {
         $types = PluginGlpiinventoryStaticmisc::task_action_networkinventory();
-        foreach (self::getNetworkAssetTypes() as $itemtype) {
+        foreach (array_keys(self::getSnmpAssetTypes()) as $itemtype) {
             $types[] = $itemtype;
         }
+
         return array_values(array_unique($types));
     }
 }

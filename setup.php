@@ -1,25 +1,23 @@
 <?php
 /**
- * GLPI Inventory extension: custom network asset targets.
+ * GLPI Inventory extension: use custom asset definitions as SNMP targets.
  *
- * This plugin registers an additional fusinv module. GLPI Inventory discovers
- * fusinv* plugins through PluginGlpiinventoryModule::getAll().
+ * Compatible with GLPI 12.0.x and GLPI Inventory 1.7.x.
  */
 
 if (!defined('GLPI_ROOT')) {
     die('Direct access not allowed');
 }
 
-define('PLUGIN_FUSINVCUSTOMASSETS_VERSION', '1.0.1');
+define('PLUGIN_FUSINVCUSTOMASSETS_VERSION', '1.0.2');
 
 function plugin_version_fusinvcustomassets(): array
 {
     return [
-        'name'         => 'GLPI Inventory - Custom Asset SNMP Targets',
+        'name'         => 'GLPI Inventory - Custom Asset Targets',
         'version'      => PLUGIN_FUSINVCUSTOMASSETS_VERSION,
         'author'       => 'bcetinkayadev',
         'license'      => 'GPL-3.0-or-later',
-        'homepage'     => 'https://github.com/bcetinkayadev/glpi-custom-asset-snmp',
         'requirements' => [
             'glpi' => [
                 'min' => '12.0.0',
@@ -29,13 +27,10 @@ function plugin_version_fusinvcustomassets(): array
     ];
 }
 
-/**
- * Do not test GLPI Inventory classes here.
- * GLPI calls this function during activation, before all active plugin classes
- * are necessarily loaded. The old class_exists() checks caused auto-deactivation.
- */
 function plugin_fusinvcustomassets_check_prerequisites(): bool
 {
+    // GLPI may evaluate prerequisites before all plugin classes are loaded.
+    // Keep activation independent from plugin initialization order.
     return true;
 }
 
@@ -49,29 +44,32 @@ function plugin_init_fusinvcustomassets(): void
     global $PLUGIN_HOOKS;
 
     $PLUGIN_HOOKS['csrf_compliant']['fusinvcustomassets'] = true;
-    $PLUGIN_HOOKS['config_page']['fusinvcustomassets'] = 'front/config.form.php';
 
-    // Only register the Inventory module when GLPI Inventory is active.
-    // Staticmisc is independent; the runner extends the native NetworkInventory class.
     $plugin = new Plugin();
     if (!$plugin->isActivated('glpiinventory')) {
         return;
     }
 
+    // Load the Inventory classes used by this extension when plugin autoloading
+    // has not loaded them yet. GLPI Inventory defines this directory constant.
     if (defined('PLUGIN_GLPI_INVENTORY_DIR')) {
-        // Load parent classes explicitly when plugin autoload has not loaded them yet.
-        $communication_file = PLUGIN_GLPI_INVENTORY_DIR . '/inc/communication.class.php';
-        $base_file = PLUGIN_GLPI_INVENTORY_DIR . '/inc/networkinventory.class.php';
-        if (!class_exists('PluginGlpiinventoryCommunication') && is_file($communication_file)) {
-            require_once $communication_file;
-        }
-        if (!class_exists('PluginGlpiinventoryNetworkinventory') && is_file($base_file)) {
-            require_once $base_file;
+        $inventory_dir = PLUGIN_GLPI_INVENTORY_DIR;
+        $required = [
+            'staticmisc.class.php',
+            'communication.class.php',
+            'networkinventory.class.php',
+        ];
+        foreach ($required as $filename) {
+            $path = $inventory_dir . '/inc/' . $filename;
+            if (is_file($path)) {
+                require_once $path;
+            }
         }
     }
 
-    if (!class_exists('PluginGlpiinventoryNetworkinventory')) {
-        // Keep the plugin enabled, but do not register a broken task module.
+    if (!class_exists('PluginGlpiinventoryStaticmisc')
+        || !class_exists('PluginGlpiinventoryNetworkinventory')
+    ) {
         return;
     }
 
@@ -81,15 +79,11 @@ function plugin_init_fusinvcustomassets(): void
 
 function plugin_fusinvcustomassets_install(): bool
 {
-    Config::setConfigurationValues('plugin:fusinvcustomassets', [
-        'snmpcredentials_id' => 0,
-    ]);
+    // No configuration page and no additional database tables are required.
     return true;
 }
 
 function plugin_fusinvcustomassets_uninstall(): bool
 {
-    $config = new Config();
-    $config->deleteByCriteria(['context' => 'plugin:fusinvcustomassets']);
     return true;
 }
