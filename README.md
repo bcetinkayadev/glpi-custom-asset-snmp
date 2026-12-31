@@ -1,5 +1,5 @@
-# Custom Asset SNMP · 1.0.0
+# Custom Asset SNMP · 1.0.1
 
-Register network and printer custom asset targets.
+Revise custom target selection and inventory delegation.
 
-Sanitized Custom Asset SNMP 1.0.0 snapshot. Imported from a source package. This tag is for source comparison only. For installation instructions, see the main branch.
+Sanitized Custom Asset SNMP 1.0.1 snapshot. Imported from a source package. This tag is for source comparison only. For installation instructions, see the main branch.

@@ -26,24 +26,40 @@ Html::header(
     'plugins'
 );
 
-echo "<div class='container-fluid'>";
-echo "<div class='card'>";
-echo "<div class='card-header'><h2>" . htmlescape(__('Custom asset SNMP settings', 'fusinvcustomassets')) . "</h2></div>";
-echo "<div class='card-body'>";
-echo "<p>" . htmlescape(__('Select the default SNMP credential used when a custom network asset is selected as a task target.', 'fusinvcustomassets')) . "</p>";
+echo "<div class='container-fluid'><div class='card'><div class='card-header'><h2>";
+echo htmlescape(__('Custom asset SNMP settings', 'fusinvcustomassets'));
+echo "</h2></div><div class='card-body'>";
+echo '<p>' . htmlescape(__('Select the default SNMP credential used for custom network asset targets.', 'fusinvcustomassets')) . '</p>';
+
 echo "<form method='post' action='" . htmlescape($_SERVER['PHP_SELF']) . "'>";
 echo Html::hidden('_glpi_csrf_token', ['value' => Session::getNewCSRFToken()]);
-echo "<div class='mb-3'>";
-echo "<label class='form-label'>" . htmlescape(SNMPCredential::getTypeName(1)) . "</label>";
+echo "<div class='mb-3'><label class='form-label'>";
+echo htmlescape(SNMPCredential::getTypeName(1));
+echo '</label>';
 Dropdown::show(SNMPCredential::class, [
     'name'        => 'snmpcredentials_id',
     'value'       => $current_credential,
     'entity'      => $_SESSION['glpiactive_entity'] ?? 0,
     'entity_sons' => 1,
 ]);
-echo "</div>";
-echo "<button type='submit' class='btn btn-primary' name='update' value='1'>" . htmlescape(_x('button', 'Save')) . "</button>";
+echo "</div><button type='submit' class='btn btn-primary' name='update' value='1'>";
+echo htmlescape(_x('button', 'Save'));
+echo '</button>';
 Html::closeForm();
-echo "</div></div></div>";
 
+echo '<hr><h3>' . htmlescape(__('Detected custom network asset types')) . '</h3>';
+if (class_exists('PluginFusinvcustomassetsStaticmisc')) {
+    $types = PluginFusinvcustomassetsStaticmisc::getNetworkAssetTypes();
+    if ($types === []) {
+        echo '<p class="text-warning">' . htmlescape(__('No custom asset definitions with Inventory → Network device capacity were detected.')) . '</p>';
+    } else {
+        echo '<ul>';
+        foreach ($types as $itemtype) {
+            echo '<li>' . htmlescape($itemtype::getTypeName(Session::getPluralNumber())) . ' <small>(' . htmlescape($itemtype) . ')</small></li>';
+        }
+        echo '</ul>';
+    }
+}
+
+echo '</div></div></div>';
 Html::footer();
