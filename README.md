@@ -10,6 +10,14 @@ Expose eligible custom network and printer asset definitions as SNMP targets for
 | --- | --- | --- |
 | `1.0.3` · Preview | `fusinvcustomassets` | GLPI 12.0.2 · PHP 8.4 · MariaDB 11.8 |
 
+## In GLPI
+
+![Custom SNMP targets in GLPI Inventory](docs/images/snmp.png)
+
+Open **Targets** in a network inventory job. This example adds the custom camera, label printer and access point types alongside the standard targets.
+
+*GLPI 12.0.2 · Turkish interface · Demo data*
+
 ## First run
 
 Set the inventory main asset to `GenericNetworkAsset` or `GenericPrinterAsset`. In a Network Inventory task, check for the custom class in the target selector. Start with one managed device. This extension has no settings page. Computer-type assets use the normal Agent workflow.

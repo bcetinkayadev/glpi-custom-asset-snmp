@@ -10,6 +10,14 @@ GLPI Inventory görevlerinde uygun özel ağ cihazı ve yazıcı tanımlarını 
 | --- | --- | --- |
 | `1.0.3` · Ön sürüm | `fusinvcustomassets` | GLPI 12.0.2 · PHP 8.4 · MariaDB 11.8 |
 
+## GLPI ekranı
+
+![Ağ envanterinde özel SNMP hedefleri](docs/images/snmp.png)
+
+GLPI Inventory içinde ağ envanteri görevinin **Hedefler** listesini aç. Bu örnekte IP kamera, etiket yazıcısı ve erişim noktası da seçilebilir.
+
+*GLPI 12.0.2 · Türkçe arayüz · Örnek veriler*
+
 ## İlk kullanım
 
 Ana envanter sınıfını `GenericNetworkAsset` veya `GenericPrinterAsset` olarak seç. Ağ envanteri görevinde özel sınıfın hedef listesine geldiğini kontrol et. Tek bir yetkili cihazla dene. Eklentinin ayrı ayar sayfası yoktur. Bilgisayar türleri normal Agent akışını kullanır.
