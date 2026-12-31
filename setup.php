@@ -9,7 +9,7 @@ if (!defined('GLPI_ROOT')) {
     die('Direct access not allowed');
 }
 
-define('PLUGIN_FUSINVCUSTOMASSETS_VERSION', '1.0.2');
+define('PLUGIN_FUSINVCUSTOMASSETS_VERSION', '1.0.3');
 
 function plugin_version_fusinvcustomassets(): array
 {
@@ -29,9 +29,7 @@ function plugin_version_fusinvcustomassets(): array
 
 function plugin_fusinvcustomassets_check_prerequisites(): bool
 {
-    // GLPI may evaluate prerequisites before all plugin classes are loaded.
-    // Keep activation independent from plugin initialization order.
-    return true;
+    return (new Plugin())->isActivated('glpiinventory');
 }
 
 function plugin_fusinvcustomassets_check_config($verbose = false): bool
